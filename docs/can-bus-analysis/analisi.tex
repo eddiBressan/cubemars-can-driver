@@ -1,0 +1,110 @@
+\documentclass[10pt, a4paper]{article}
+\usepackage[a4paper, margin=1.7cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[italian]{babel}
+\usepackage{enumitem}
+\setlist[itemize]{label=-, topsep=2pt, itemsep=1.5pt, parsep=0pt}
+\setlist[enumerate]{topsep=2pt, itemsep=1.5pt, parsep=0pt}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\definecolor{astreoBlue}{HTML}{1E3A5F}
+\definecolor{astreoGray}{HTML}{4A5568}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=astreoBlue,
+    urlcolor=astreoBlue,
+    pdftitle={Studio di Fattibilita Architettura CAN - ASTREO}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+
+\begin{document}
+
+{\LARGE \textbf{\textcolor{astreoBlue}{ASTREO --- Nota Tecnica: Fattibilità Architettura CAN}}}\\[3pt]
+{\large Analisi di banda, scheduling e vincoli fisici per i 16 attuatori della locomozione}\\[4pt]
+\textcolor{astreoGray}{\small
+\textbf{Sottosistema:} Locomozione / Elettronica e Controllo \\
+\textbf{Host:} Raspberry Pi 5 (Ubuntu Server 24.04, ROS 2 Jazzy) + Waveshare 2-CH CAN HAT+
+}\\[2pt]
+\rule{\textwidth}{0.8pt}
+
+\section*{1. Sintesi della proposta architetturale}
+L'architettura proposta assegna i due canali CAN hardware già presenti sulla scheda Waveshare 2-CH CAN HAT+ in modo da separare nettamente i sottosistemi per tensione, protocollo e ciclo di missione:
+
+\begin{itemize}
+    \item \textbf{\texttt{can0} (Locomozione):} 16 attuatori CubeMars omogenei (4 trazione \texttt{AKA10-9}, 4 sterzo \texttt{AK45-36}, 8 sospensioni \texttt{AK60-6}), alimentati a 48\,V, protocollo CAN 2.0B classico a 1\,Mbps con frame estesi a 29\,bit e payload big-endian.
+    \item \textbf{\texttt{can1} (Braccio e sensori):} braccio robotico 6\,DoF + pinza a 24\,V montato su base \textit{quick-detach} (smontabile per il task \textit{Droning}) ed eventuali microcontrollori (STM32/Teensy) dedicati ai sensori di basso livello.
+\end{itemize}
+
+\textbf{Motivazioni di sistema:}
+\begin{enumerate}
+    \item \textbf{Disaccoppiamento fisico:} scollegare il braccio non altera la dorsale né le terminazioni da $120\,\Omega$ della locomozione.
+    \item \textbf{Indipendenza elettrica e di protocollo:} se i driver del braccio a 24\,V richiedessero un bitrate o un formato frame diverso, \texttt{can1} può essere configurato in totale autonomia.
+    \item \textbf{Alternanza naturale del carico:} durante la guida (\textit{Traverse}) il braccio è fermo; durante manipolazione e campionamento (\textit{Sampling}, \textit{Probing}, \textit{Maintenance}) le viti trapezie autobloccanti delle sospensioni mantengono la quota, lasciando \texttt{can0} sostanzialmente scarico.
+\end{enumerate}
+
+\section*{2. Modello di banda e scenari su \texttt{can0}}
+Su CAN 2.0B a 1\,Mbps ($1\,\mu\text{s/bit}$), un frame esteso a 29\,bit con payload da 8\,byte occupa mediamente \textbf{142\,bit} (inclusi 64\,bit di overhead fisso, \textit{bit-stuffing} medio $\sim 10\%$ e 3\,bit di \textit{interframe space}). Nel caso peggiore (\textit{worst-case}) si considerano \textbf{160\,bit/frame} più un fattore correttivo del \textbf{2\%} per eventuali ritrasmissioni da disturbi elettromagnetici (EMI). Per i comandi semplici da 4\,byte (\texttt{0x00}--\texttt{0x04}) il peso scende a $\sim 105\text{--}115$\,bit medi.
+
+Si assume una soglia di saturazione \textbf{ideale $< 50\%$} e un \textbf{limite massimo assoluto del $65\%$}. La tabella seguente confronta i principali profili di controllo in modalità \textit{Query-Reply} (1\,TX + 1\,RX per aggiornamento) e in modalità \textit{Periodic Feedback}.
+
+\vspace{4pt}
+{\setlength{\tabcolsep}{4.5pt}
+\begin{tabularx}{\textwidth}{X c c c r r r}
+\toprule
+\textbf{Scenario} & \textbf{Traz. (4)} & \textbf{Ster. (4)} & \textbf{Sosp. (8)} & \textbf{Frame/s} & \textbf{Nom. (\%)} & \textbf{WC (\%)} \\
+\midrule
+Prudente & 50\,Hz & 50\,Hz & 20\,Hz & 1\,120 & 15,9\% & 18,3\% \\
+Bilanciato (multi-rate) & 100\,Hz & 50\,Hz & 25\,Hz & 1\,600 & 22,7\% & 26,1\% \\
+Periodic RX 100\,Hz + TX bil. & 100\,Hz & 50\,Hz & 25\,Hz & 2\,400 & 34,1\% & 39,2\% \\
+Stress Uniform (100\,Hz) & 100\,Hz & 100\,Hz & 100\,Hz & 3\,200 & 45,4\% & 52,2\% \\
+Stress Alto (200\,Hz) & 200\,Hz & 200\,Hz & 200\,Hz & 6\,400 & 90,9\% & $>$100\% \\
+\bottomrule
+\end{tabularx}}
+\vspace{4pt}
+
+\textbf{Risultato chiave:} sia il profilo \textit{Bilanciato multi-rate} (22,7\% nominale) sia il profilo \textit{Uniform} a 100\,Hz (45,4\% nominale) restano entro i margini di sicurezza su un unico bus \texttt{can0}. Il \textit{multi-rate} consente di ridurre della metà il traffico complessivo abbassando gli 8 \texttt{AK60-6} delle sospensioni a 25\,Hz, vista l'elevata inerzia meccanica delle viti trapezie.
+
+\section*{3. Riduzione del jitter e scheduling TX}
+Su un bus unico il collo di bottiglia principale non è la banda media, bensì la gestione delle code di trasmissione e ricezione:
+
+\begin{itemize}
+    \item \textbf{TDMA Pacing (250--300\,$\mu$s):} inviare 16 comandi in un ciclo \texttt{for} a raffica (\textit{burst}) satura rapidamente i 3 buffer hardware TX del controller SPI (MCP2515) e genera ritardi crescenti fino a $\sim 4,5$\,ms sull'ultimo motore. Distanziare gli invii di 250--300\,$\mu$s distribuisce il giro completo dei 16 motori su $\sim 4,8$\,ms (meno di metà di un ciclo da 100\,Hz), mantenendo piatta e prevedibile la latenza di ogni singolo nodo.
+    \item \textbf{Priorità degli ID CAN:} nel frame CubeMars a 29\,bit i bit \texttt{[28:8]} codificano il \textit{Control Mode ID}, mentre i bit \texttt{[7:0]} identificano il \textit{Driver ID}. Poiché l'arbitraggio CAN parte dal bit più significativo, assegnare gli ID più bassi alla trazione, poi allo sterzo e infine alle sospensioni garantisce priorità in ricezione (RX) a parità di prefisso di upload.
+    \item \textbf{Determinismo lato Linux:} per un loop a 50--100\,Hz Ubuntu Server 24.04 è adeguato, dedicando un thread con priorità \texttt{SCHED\_FIFO}, temporizzazione assoluta (\texttt{clock\_nanosleep}) e timestamp di ricezione kernel (\texttt{SO\_TIMESTAMP}).
+\end{itemize}
+
+\section*{4. Vincoli fisici e topologia di cablaggio}
+Con un corpo avente assi pan su $500 \times 500$\,mm e sbraccio nominale di gamba di 440\,mm (max 537\,mm), la lunghezza complessiva della dorsale \texttt{can0} rimane di pochi metri, ampiamente sotto il limite consigliato di $\sim 40$\,m a 1\,Mbps.
+
+\begin{itemize}
+    \item \textbf{Topologia obbligatoria \textit{daisy-chain}:} il doppino \texttt{CAN\_H}/\texttt{CAN\_L} deve entrare e uscire in serie da una gamba all'altra, con esattamente due resistenze di terminazione da $120\,\Omega$ alle due estremità. È fondamentale evitare cablaggi a stella dal box centrale, poiché gli \textit{stub} lunghi introducono riflessioni di segnale a 1\,Mbps.
+    \item \textbf{Affidabilità meccanica:} su una dorsale unica un singolo corto su una gamba manda in \textit{Bus-Off} l'intera locomozione; sono pertanto richiesti cavi flessibili, passacavi protetti e connettori dotati di blocco meccanico.
+\end{itemize}
+
+\section*{5. Grafici di supporto}
+I grafici comparativi generati tramite lo script Python \texttt{simulate-can0.py} (file \texttt{can0\_feasibility.png}) riassumono visivamente l'occupazione di banda per scenario, il peso percentuale di ciascun sottosistema e il confronto tra invio \textit{burst} e \textit{TDMA pacing}.
+
+\vspace{6pt}
+\begin{center}
+    \includegraphics[width=\textwidth]{can0_feasibility.png}
+\end{center}
+\vspace{6pt}
+
+\section*{6. Verifiche aperte}
+\begin{itemize}
+    \item \textbf{Test al banco:} verificare se gli attuatori operano in \textit{Query-Reply} o \textit{Periodic Feedback}, registrare con \texttt{candump} il prefisso esatto dei pacchetti RX e misurare la latenza reale dell'MCP2515.
+    \item \textbf{Conferme da sottoteam:} tipologia di attuatori, protocollo e bitrate previsti per il braccio a 24\,V; elenco dei sensori (celle di carico, IMU, finecorsa) che transiteranno via MCU su \texttt{can1}.
+    \item \textbf{Parametri MIT Mode:} verificare i range fisici di coppia e velocità del modello \texttt{AK45-36} qualora si decidesse di adottare la modalità \texttt{0x08}.
+\end{itemize}
+
+\end{document}
