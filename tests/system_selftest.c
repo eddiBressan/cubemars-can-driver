@@ -69,11 +69,11 @@ static bool test_tx_packing(void) {
     ASSERT_TRUE(f.can_id == (0x00000268U | CAN_EFF_FLAG), "Brake TX CAN ID");
     ASSERT_TRUE(check_bytes(f.data, exp_brake, 4), "Brake TX valore assoluto 5.0A");
 
-    /* Velocity Loop meccanico: 10.0 RPM -> 1260 eRPM (0x000004EC) */
+    /* Velocity Loop meccanico: 10.0 RPM -> 1890 eRPM (0x00000762) */
     ak10_pack_velocity_mech_rpm(&f, id, 10.0f);
-    const uint8_t exp_vel[4] = {0x00, 0x00, 0x04, 0xEC};
+    const uint8_t exp_vel[4] = {0x00, 0x00, 0x07, 0x62};
     ASSERT_TRUE(f.can_id == (0x00000368U | CAN_EFF_FLAG), "Velocity TX CAN ID");
-    ASSERT_TRUE(check_bytes(f.data, exp_vel, 4), "Velocity TX 10 RPM -> 1260 eRPM");
+    ASSERT_TRUE(check_bytes(f.data, exp_vel, 4), "Velocity TX 10 RPM -> 1890 eRPM");
 
     /* Position Loop negativo: -30.0 deg -> -300000 (0xFFFB6C20) */
     ak10_pack_position_deg(&f, id, -30.0f);
@@ -83,7 +83,7 @@ static bool test_tx_packing(void) {
 
     /* Position-Velocity Loop (0x06): +30.0 deg, 5.0 RPM, 5.0 RPM/s */
     ak10_pack_pos_vel(&f, id, 30.0f, 5.0f, 5.0f);
-    const uint8_t exp_posvel[8] = {0x00, 0x04, 0x93, 0xE0, 0x00, 0x3F, 0x00, 0x3F};
+    const uint8_t exp_posvel[8] = {0x00, 0x04, 0x93, 0xE0, 0x00, 0x5E, 0x00, 0x5E};
     ASSERT_TRUE(f.can_id == (0x00000668U | CAN_EFF_FLAG), "PosVel TX CAN ID (0x06)");
     ASSERT_TRUE(f.can_dlc == 8, "PosVel TX DLC = 8");
     ASSERT_TRUE(check_bytes(f.data, exp_posvel, 8), "PosVel TX payload 8-byte");
@@ -101,18 +101,18 @@ static bool test_rx_unpacking(void) {
     rx.can_dlc = 8;
 
     /* Pos: -45.5 deg (-455 = 0xFE39)
-     * Vel: -1260 eRPM / -10.0 mech RPM (-126 = 0xFF82)
+     * Vel: -1890 eRPM / -10.0 mech RPM (-189 = 0xFF43)
      * Cur: -2.50 A (-250 = 0xFF06)
      * Tmp: -10 C (0xF6)
      * Err: AK10_ERR_MOSFET_OVERTEMP (6)
      */
-    const uint8_t payload[8] = {0xFE, 0x39, 0xFF, 0x82, 0xFF, 0x06, 0xF6, 0x06};
+    const uint8_t payload[8] = {0xFE, 0x39, 0xFF, 0x43, 0xFF, 0x06, 0xF6, 0x06};
     memcpy(rx.data, payload, 8);
 
     ASSERT_TRUE(ak10_unpack_telemetry(&rx, &tel), "Unpack telemetria valida");
     ASSERT_TRUE(tel.motor_id == 0x68, "Estrazione motor_id 0x68");
     ASSERT_FLOAT_EQ(tel.position_deg, -45.5f, 0.01f, "Posizione negativa -45.5 deg");
-    ASSERT_FLOAT_EQ(tel.velocity_erpm, -1260.0f, 0.1f, "Velocita -1260 eRPM");
+    ASSERT_FLOAT_EQ(tel.velocity_erpm, -1890.0f, 0.1f, "Velocita -1890 eRPM");
     ASSERT_FLOAT_EQ(tel.velocity_mech_rpm, -10.0f, 0.01f, "Velocita meccanica -10.0 RPM");
     ASSERT_FLOAT_EQ(tel.current_amp, -2.50f, 0.01f, "Corrente negativa -2.50 A");
     ASSERT_TRUE(tel.temp_celsius == -10, "Temperatura negativa -10 C");
