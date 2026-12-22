@@ -1,0 +1,64 @@
+### SYSTEM CONTEXT ###
+Linux AstreoMotor1 6.8.0-1068-raspi #72-Ubuntu SMP PREEMPT_DYNAMIC Sat Oct 31 01:15:25 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+ondemand
+3: can0: <NOARP,UP,LOWER_UP,ECHO> mtu 16 qdisc pfifo_fast state UP mode DEFAULT group default qlen 64
+    link/can  promiscuity 0  allmulti 0 minmtu 0 maxmtu 0 
+    can state ERROR-ACTIVE restart-ms 100 
+	  bitrate 1000000 sample-point 0.750
+	  tq 125 prop-seg 2 phase-seg1 3 phase-seg2 2 sjw 1 brp 1
+	  mcp251x: tseg1 3..16 tseg2 2..8 sjw 1..4 brp 1..64 brp_inc 1
+	  clock 8000000 
+	  re-started bus-errors arbit-lost error-warn error-pass bus-off
+	  0          0          0          0          0          0         numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 parentbus spi parentdev spi1.2 
+    RX:  bytes packets errors dropped  missed   mcast           
+        588432   73554      0   59911       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+        128000   32000      0       0       0       0 
+
+### TEST 1: Baseline (SCHED_OTHER, CPU idle) ###
+=== TDMA SocketCAN Benchmark ===
+if=can0 | motors=16 | cycle=100 Hz (10000 us) | slot=250 us | tx_win=4000 us | dur=20s | mode=SCHED_OTHER
+Frame inviati: 32000 / 32000 (1600.0 frame/s)
+Slot wakeup jitter (us):
+  min=18.0 | p50=55.2 | p95=63.6 | p99=70.1 | p99.9=85.8 | max=2660.5 | mean=56.7 | std=28.4
+write() syscall latency (us):
+  min=1.6 | p50=2.6 | p95=5.8 | p99=12.2 | p99.9=23.7 | max=103.9 | mean=3.2 | std=2.2
+Deadline/jitter buckets: >100us=20 | >200us=10 | >500us=7 | >1ms=5
+write_err=0 (ENOBUFS=0, EAGAIN=0)
+
+### TEST 2: Real-Time (SCHED_FIFO, CPU idle) ###
+=== TDMA SocketCAN Benchmark ===
+if=can0 | motors=16 | cycle=100 Hz (10000 us) | slot=250 us | tx_win=4000 us | dur=20s | mode=SCHED_FIFO
+Frame inviati: 32000 / 32000 (1600.0 frame/s)
+Slot wakeup jitter (us):
+  min=3.0 | p50=4.7 | p95=6.9 | p99=11.4 | p99.9=19.9 | max=32.8 | mean=5.1 | std=1.4
+write() syscall latency (us):
+  min=1.5 | p50=2.5 | p95=4.9 | p99=8.3 | p99.9=18.1 | max=37.1 | mean=2.9 | std=1.4
+Deadline/jitter buckets: >100us=0 | >200us=0 | >500us=0 | >1ms=0
+write_err=0 (ENOBUFS=0, EAGAIN=0)
+
+### TEST 3: Real-Time (SCHED_FIFO, CPU 100% load) ###
+=== TDMA SocketCAN Benchmark ===
+if=can0 | motors=16 | cycle=100 Hz (10000 us) | slot=250 us | tx_win=4000 us | dur=20s | mode=SCHED_FIFO
+Frame inviati: 32000 / 32000 (1600.0 frame/s)
+Slot wakeup jitter (us):
+  min=2.7 | p50=6.3 | p95=18.1 | p99=19.5 | p99.9=29.5 | max=139.9 | mean=8.4 | std=5.1
+write() syscall latency (us):
+  min=1.6 | p50=3.9 | p95=12.4 | p99=19.1 | p99.9=22.1 | max=44.5 | mean=5.7 | std=3.8
+Deadline/jitter buckets: >100us=1 | >200us=0 | >500us=0 | >1ms=0
+write_err=0 (ENOBUFS=0, EAGAIN=0)
+
+### CAN0 STATS AFTER BENCHMARKS ###
+3: can0: <NOARP,UP,LOWER_UP,ECHO> mtu 16 qdisc pfifo_fast state UP mode DEFAULT group default qlen 64
+    link/can  promiscuity 0  allmulti 0 minmtu 0 maxmtu 0 
+    can state ERROR-ACTIVE restart-ms 100 
+	  bitrate 1000000 sample-point 0.750
+	  tq 125 prop-seg 2 phase-seg1 3 phase-seg2 2 sjw 1 brp 1
+	  mcp251x: tseg1 3..16 tseg2 2..8 sjw 1..4 brp 1..64 brp_inc 1
+	  clock 8000000 
+	  re-started bus-errors arbit-lost error-warn error-pass bus-off
+	  0          0          0          0          0          0         numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 parentbus spi parentdev spi1.2 
+    RX:  bytes packets errors dropped  missed   mcast           
+        639768   79971      0   59911       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+        896000  128000      0       0       0       0 

@@ -93,3 +93,48 @@ cansend vcan0 00002968#0384007E00FA2000
 
 * **Rigenerazione sul bus DC:** in assenza di un circuito dissipatore (*brake chopper*) sull'alimentazione, **non utilizzare `Current Brake` (`0x02`)** ed evitare inversioni rapide di segno in `Current Loop` (`0x01`) per non superare il limite di tensione di **52 V**. Per arrestare il motore al banco inviare `current 0.0` (*coasting*).
 * **Cablaggio CAN (connettore 7 pin):** Pin 6 Bianco (`CAN_H`), Pin 7 Blu (`CAN_L`), terminazione 120 Ω alle estremità della linea.
+## Benchmark SocketCAN (TDMA, 16 motori simulati)
+
+**Setup**
+- Hardware: Raspberry Pi + controller MCP2515 (SocketCAN)
+- Interfaccia: `can0` @ `1 Mbps`, `txqueuelen 64`, `restart-ms 100` (persistente al boot via `can0-setup.service`)
+- Scheduling: `SCHED_FIFO` attivo
+- Parametri test: 16 motori, ciclo `100 Hz` (`10000 µs`), slot `250 µs`, finestra TX `4000 µs`, durata `20 s`
+
+**Risultati**
+| Metrica | Valore |
+|---|---|
+| Frame inviati | `32000 / 32000` (`1600.0 frame/s`) |
+| Slot jitter medio / max | `5.2 µs` / `0.056 ms` (`56 µs`) |
+| Slot > 200 µs / > 1 ms | `0` / `0` |
+| Errori `write` (`ENOBUFS`) | `0` (`0`) |
+
+Log completo: [`docs/benchmark_tdma.txt`](docs/benchmark_tdma.txt)
+
+## Benchmark SocketCAN (TDMA, 16 motori simulati)
+
+**Setup**
+- **Host / Kernel:** Raspberry Pi (`aarch64`), `Linux 6.8.0-1068-raspi` (`PREEMPT_DYNAMIC`), CPU governor `ondemand`
+- **Hardware CAN:** MCP2515 (`mcp251x` su `spi1.2`, clock `8 MHz`)
+- **Interfaccia:** `can0` @ `1 Mbps` (`sample-point 0.750`), `txqueuelen 64`, `restart-ms 100` (persistente al boot via `can0-setup.service`)
+- **Traffico simulato:** 16 motori, ciclo `100 Hz` (`10000 µs`), slot `250 µs`, finestra TX `4000 µs`, durata `20 s` (`32000` frame per run, `1600.0 frame/s`)
+
+**Risultati: Slot wakeup jitter (µs)**
+| Scenario | p50 | p95 | p99 | p99.9 | max | mean ± std | >100 µs | >200 µs | >1 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `SCHED_OTHER` (CPU idle) | 55.2 | 63.6 | 70.1 | 85.8 | 2660.5 | 56.7 ± 28.4 | 20 | 10 | 5 |
+| `SCHED_FIFO` (CPU idle) | 4.7 | 6.9 | 11.4 | 19.9 | 32.8 | 5.1 ± 1.4 | 0 | 0 | 0 |
+| `SCHED_FIFO` (CPU 100% load) | 6.3 | 18.1 | 19.5 | 29.5 | 139.9 | 8.4 ± 5.1 | 1 | 0 | 0 |
+
+**Risultati: Latenza `write()` (µs) e stato bus**
+| Scenario | p50 | p99 | p99.9 | max | `ENOBUFS` / `EAGAIN` | TX err / drop |
+|---|---:|---:|---:|---:|---:|---:|
+| `SCHED_OTHER` (CPU idle) | 2.6 | 12.2 | 23.7 | 103.9 | 0 / 0 | 0 / 0 |
+| `SCHED_FIFO` (CPU idle) | 2.5 | 8.3 | 18.1 | 37.1 | 0 / 0 | 0 / 0 |
+| `SCHED_FIFO` (CPU 100% load) | 3.9 | 19.1 | 22.1 | 44.5 | 0 / 0 | 0 / 0 |
+
+Sui 96.000 frame inviati complessivamente nei 3 test (`TX packets`: `32000` → `128000`), `can0` è rimasto in `ERROR-ACTIVE` con `0` bus-errors, `0` arbitration-lost, `0` bus-off e `0` nuovi `RX dropped`.
+
+**Dati grezzi e report completo**
+- Report testuale: [`docs/benchmark_report.txt`](docs/benchmark_report.txt)
+- CSV: [`docs/tdma_other_idle.csv`](docs/tdma_other_idle.csv), [`docs/tdma_rt_idle.csv`](docs/tdma_rt_idle.csv), [`docs/tdma_rt_load.csv`](docs/tdma_rt_load.csv)
