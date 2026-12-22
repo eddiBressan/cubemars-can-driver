@@ -9,9 +9,9 @@
 extern "C" {
 #endif
 
-#define AK10_POLE_PAIRS   14.0f
+#define AK10_POLE_PAIRS   21.0f
 #define AK10_GEAR_RATIO   9.0f
-#define AK10_ERPM_PER_RPM (AK10_POLE_PAIRS * AK10_GEAR_RATIO) // 126.0f
+#define AK10_ERPM_PER_RPM (AK10_POLE_PAIRS * AK10_GEAR_RATIO) // 189.0f
 
 typedef enum {
     AK10_CMD_SET_DUTY          = 0x00,
