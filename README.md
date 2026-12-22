@@ -93,23 +93,8 @@ cansend vcan0 00002968#0384007E00FA2000
 
 * **Rigenerazione sul bus DC:** in assenza di un circuito dissipatore (*brake chopper*) sull'alimentazione, **non utilizzare `Current Brake` (`0x02`)** ed evitare inversioni rapide di segno in `Current Loop` (`0x01`) per non superare il limite di tensione di **52 V**. Per arrestare il motore al banco inviare `current 0.0` (*coasting*).
 * **Cablaggio CAN (connettore 7 pin):** Pin 6 Bianco (`CAN_H`), Pin 7 Blu (`CAN_L`), terminazione 120 Ω alle estremità della linea.
-## Benchmark SocketCAN (TDMA, 16 motori simulati)
 
-**Setup**
-- Hardware: Raspberry Pi + controller MCP2515 (SocketCAN)
-- Interfaccia: `can0` @ `1 Mbps`, `txqueuelen 64`, `restart-ms 100` (persistente al boot via `can0-setup.service`)
-- Scheduling: `SCHED_FIFO` attivo
-- Parametri test: 16 motori, ciclo `100 Hz` (`10000 µs`), slot `250 µs`, finestra TX `4000 µs`, durata `20 s`
-
-**Risultati**
-| Metrica | Valore |
-|---|---|
-| Frame inviati | `32000 / 32000` (`1600.0 frame/s`) |
-| Slot jitter medio / max | `5.2 µs` / `0.056 ms` (`56 µs`) |
-| Slot > 200 µs / > 1 ms | `0` / `0` |
-| Errori `write` (`ENOBUFS`) | `0` (`0`) |
-
-Log completo: [`docs/benchmark_tdma.txt`](docs/benchmark_tdma.txt)
+---
 
 ## Benchmark SocketCAN (TDMA, 16 motori simulati)
 
